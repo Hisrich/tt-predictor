@@ -83,6 +83,7 @@ class MatchScore:
 
     # Final weighted score
     total_score:       float = 0.0
+    rank_tiebreak:     float = 0.0   # secondary sort when scores tie (no odds)
 
     # Flags
     has_odds:          bool  = False
@@ -97,6 +98,44 @@ class MatchScore:
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _is_doubles(p1_name: str, p2_name: str, fixture: dict) -> bool:
+    """
+    Detect doubles matches. Signs:
+      - Player name contains '/' (e.g. 'Siegemund/Zvonareva')
+      - fixture has a playerGroup or matchType field set to doubles
+      - round name contains the word 'doubles'
+    """
+    if p1_name and "/" in p1_name:
+        return True
+    if p2_name and "/" in p2_name:
+        return True
+    group = (
+        fixture.get("playerGroup") or
+        fixture.get("matchType") or
+        fixture.get("type") or ""
+    ).lower()
+    if "double" in group:
+        return True
+    round_obj = fixture.get("round") or {}
+    round_name = round_obj.get("name", "") if isinstance(round_obj, dict) else str(round_obj)
+    if "double" in round_name.lower():
+        return True
+    return False
+
+
+def _ranking_tiebreak_score(p1_rank: Optional[int], p2_rank: Optional[int]) -> float:
+    """
+    Secondary sort key used when primary scores tie (e.g. no odds available).
+    Lower combined rank = higher score. Range: 0-100.
+    A match between rank-1 and rank-5 scores ~100; rank-200 vs rank-200 scores 0.
+    """
+    r1 = p1_rank if p1_rank else 250
+    r2 = p2_rank if p2_rank else 250
+    combined = r1 + r2
+    score = max(0.0, 100.0 - (combined - 2) / 4.98)
+    return round(score, 2)
+
 
 def _parse_odds(val) -> Optional[float]:
     try:
@@ -326,6 +365,9 @@ def score_fixture(fixture: dict, tour: str) -> MatchScore:
         r_score   * WEIGHTS["round"]
     )
 
+    # ── Ranking tiebreak score (used when odds absent) ───────────────────────
+    rank_tb = _ranking_tiebreak_score(p1_rank, p2_rank)
+
     ms = MatchScore(
         fixture_id       = fixture.get("id", 0),
         tour             = tour.upper(),
@@ -342,6 +384,7 @@ def score_fixture(fixture: dict, tour: str) -> MatchScore:
         surface_score    = round(s_score, 1),
         round_score      = round(r_score, 1),
         total_score      = round(total, 2),
+        rank_tiebreak    = round(rank_tb, 2),
         has_odds         = bool(odd1 and odd2),
         h2h_meetings     = int((h2h_embed.get("player1AllWins") or 0)) +
                            int((h2h_embed.get("player2AllWins") or 0)),
@@ -354,6 +397,11 @@ def score_fixture(fixture: dict, tour: str) -> MatchScore:
     if not p1_id or not p2_id:
         ms.disqualified      = True
         ms.disqualify_reason = "missing player IDs"
+
+    # Hard disqualify: doubles match
+    if _is_doubles(p1_name, p2_name, fixture):
+        ms.disqualified      = True
+        ms.disqualify_reason = "doubles match"
 
     return ms
 
@@ -379,10 +427,12 @@ def select_top_matches(
         ms = score_fixture(fx, tour)
         scores.append(ms)
 
-    # Sort: non-disqualified first, then by total_score descending
+    # Sort: non-disqualified first, then by total_score descending.
+    # rank_tiebreak breaks ties when odds are absent (common in Challengers/ITFs)
+    # so that Sinner (rank ~1) beats an unknown rank-200 player with the same score.
     ranked = sorted(
         [s for s in scores if not s.disqualified],
-        key=lambda s: s.total_score,
+        key=lambda s: (s.total_score, s.rank_tiebreak),
         reverse=True,
     )
     disqualified = [s for s in scores if s.disqualified]
@@ -436,6 +486,7 @@ def scores_to_dicts(scores: list[MatchScore]) -> list[dict]:
             "p2_rank_est":      s.p2_rank_est,
             "disqualified":     s.disqualified,
             "disqualify_reason":s.disqualify_reason,
+            "rank_tiebreak":    s.rank_tiebreak,
         }
         for s in scores
     ]
