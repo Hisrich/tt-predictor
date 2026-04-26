@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎾 Tennis Bot — {{ scan_date }}</title>
+<style>
+:root{--bg:#0f1117;--s1:#1a1d27;--s2:#222637;--bd:#2a2d3a;--tx:#e8eaf0;--mu:#6b7280;
+  --ac:#3b82f6;--gr:#10b981;--am:#f59e0b;--re:#ef4444;--pu:#8b5cf6}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--tx);min-height:100vh}
+
+/* Top bar */
+.topbar{background:var(--s1);border-bottom:1px solid var(--bd);padding:0 1.5rem;
+  height:56px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.logo{font-size:1.05rem;font-weight:600;display:flex;align-items:center;gap:8px}
+.topbar-right{display:flex;align-items:center;gap:10px}
+.tg-badge{font-size:11px;padding:3px 10px;border-radius:100px;font-weight:600}
+.tg-on{background:#064e3b;color:#6ee7b7}.tg-off{background:#450a0a;color:#fca5a5}
+.date-pill{font-size:12px;padding:3px 10px;background:var(--s2);border:1px solid var(--bd);border-radius:100px;color:var(--mu)}
+
+/* Layout */
+.page{max-width:1200px;margin:0 auto;padding:1.5rem}
+
+/* Stats */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:1.5rem}
+.stat{background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:.9rem;text-align:center}
+.stat-n{font-size:2rem;font-weight:700}
+.stat-l{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em;margin-top:3px}
+
+/* Scan status */
+.scan-bar{background:var(--s1);border:1px solid var(--bd);border-radius:10px;padding:1rem 1.25rem;margin-bottom:1.5rem}
+.scan-bar-top{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.scan-status{display:flex;align-items:center;gap:8px;font-size:14px}
+.dot{width:9px;height:9px;border-radius:50%}
+.dot-idle{background:var(--mu)}.dot-scanning{background:var(--am);animation:pulse 1s infinite}
+.dot-done{background:var(--gr)}.dot-error{background:var(--re)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.log-box{margin-top:.75rem;background:var(--bg);border:1px solid var(--bd);border-radius:8px;
+  padding:.75rem;max-height:160px;overflow-y:auto;font-family:monospace;font-size:11px;color:var(--mu);display:none}
+.log-line{padding:1px 0}
+
+/* Buttons */
+.btn{padding:7px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid var(--bd);
+  background:var(--s2);color:var(--tx);transition:.15s}
+.btn:hover{background:var(--bd)}.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn-primary{background:var(--ac);border-color:var(--ac);color:#fff}.btn-primary:hover{background:#2563eb}
+.btn-green{background:var(--gr);border-color:var(--gr);color:#fff}.btn-green:hover{background:#059669}
+
+/* Filters */
+.filters{display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap}
+.filter-btn{padding:5px 14px;border-radius:100px;font-size:12px;font-weight:600;cursor:pointer;
+  border:1px solid var(--bd);background:transparent;color:var(--mu);transition:.15s}
+.filter-btn.active,.filter-btn:hover{background:var(--ac);border-color:var(--ac);color:#fff}
+
+/* Grid of prediction cards */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+
+/* Prediction card */
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:12px;padding:1.1rem 1.25rem;
+  transition:border-color .2s;position:relative}
+.card:hover{border-color:var(--ac)}
+.card-tour{position:absolute;top:.8rem;right:.9rem;font-size:10px;font-weight:700;
+  padding:2px 8px;border-radius:100px;background:var(--s2);color:var(--mu)}
+.card-tournament{font-size:11px;color:var(--mu);margin-bottom:.3rem}
+.card-match{font-size:14px;font-weight:600;margin-bottom:.5rem;padding-right:40px}
+.card-match .vs{color:var(--mu);font-weight:400;margin:0 6px}
+.card-meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.75rem}
+.badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:100px}
+.b-high{background:#064e3b;color:#6ee7b7}.b-medium{background:#451a03;color:#fcd34d}
+.b-low{background:#3b0764;color:#d8b4fe}.b-value{background:#1e3a5f;color:#93c5fd}
+.b-clay{background:#451a03;color:#fbbf24}.b-grass{background:#064e3b;color:#6ee7b7}
+.b-hard{background:#1e3a5f;color:#93c5fd}.b-indoor{background:#3b0764;color:#d8b4fe}
+
+.pick{font-size:1rem;font-weight:700;color:var(--gr);margin-bottom:.6rem}
+.prob-bar{height:5px;background:var(--bd);border-radius:3px;margin:.5rem 0;overflow:hidden}
+.prob-fill{height:100%;border-radius:3px;background:var(--ac)}
+.prob-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--mu);margin-bottom:.6rem}
+
+.details{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:.6rem}
+.det-row{display:flex;justify-content:space-between;font-size:12px}
+.det-row span:first-child{color:var(--mu)}
+.det-row span:last-child{font-weight:500}
+.value-green{color:var(--gr)}.value-am{color:var(--am)}
+
+.factors{border-top:1px solid var(--bd);padding-top:.6rem;margin-top:.6rem}
+.factors-title{font-size:10px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu);margin-bottom:.35rem}
+.factor{font-size:11px;color:#9ca3af;margin-bottom:2px}
+.factor::before{content:"→ ";color:var(--ac)}
+
+/* Empty / error states */
+.state-box{text-align:center;padding:4rem 2rem}
+.state-icon{font-size:3.5rem;margin-bottom:1rem}
+.state-title{font-size:1.1rem;font-weight:600;margin-bottom:.5rem}
+.state-sub{font-size:13px;color:var(--mu)}
+.error-box{background:#450a0a;border:1px solid #7f1d1d;border-radius:10px;
+  padding:1rem 1.25rem;margin-bottom:1.5rem;font-size:13px;color:#fca5a5}
+
+/* Pre-filter panel */
+.pf-panel{background:var(--s1);border:1px solid var(--bd);border-radius:12px;
+  padding:1.1rem 1.4rem;margin-bottom:1.5rem}
+.pf-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:.9rem}
+.pf-title{font-size:13px;font-weight:600;color:var(--mu);text-transform:uppercase;letter-spacing:.05em}
+.pf-savings{font-size:12px;padding:3px 10px;border-radius:100px;
+  background:#064e3b;color:#6ee7b7;font-weight:600}
+.pf-table{width:100%;border-collapse:collapse;font-size:12px}
+.pf-table th{text-align:left;color:var(--mu);font-weight:500;padding:4px 8px;
+  border-bottom:1px solid var(--bd);font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+.pf-table td{padding:5px 8px;border-bottom:1px solid var(--bd);color:var(--tx);vertical-align:middle}
+.pf-table tr:last-child td{border-bottom:none}
+.pf-table tr.selected td{background:rgba(59,130,246,.08)}
+.pf-table tr.selected td:first-child{border-left:2px solid var(--ac)}
+.score-bar-wrap{width:80px;display:inline-block;vertical-align:middle}
+.score-bar{height:5px;background:var(--bd);border-radius:3px;overflow:hidden;display:inline-block;width:100%}
+.score-fill{height:100%;border-radius:3px;background:var(--ac)}
+.score-fill.high{background:var(--gr)}.score-fill.med{background:var(--am)}.score-fill.low{background:var(--re)}
+.pf-tag{font-size:10px;padding:2px 7px;border-radius:100px;font-weight:600;
+  background:var(--ac);color:#fff;margin-left:4px}
+.pf-skip{color:var(--mu);font-style:italic}
+.savings-row{display:flex;gap:1rem;margin-bottom:1rem;flex-wrap:wrap}
+.savings-pill{font-size:12px;padding:5px 12px;border-radius:8px;font-weight:500}
+.sp-green{background:#064e3b;color:#6ee7b7}
+.sp-blue{background:#1e3a5f;color:#93c5fd}
+.sp-gray{background:var(--s2);color:var(--mu);border:1px solid var(--bd)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">🎾 Tennis Prediction Bot</div>
+  <div class="topbar-right">
+    <span class="date-pill">{{ scan_date }}</span>
+    <span class="tg-badge {% if tg_configured %}tg-on{% else %}tg-off{% endif %}">
+      Telegram {% if tg_configured %}● On{% else %}○ Off{% endif %}
+    </span>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- Error -->
+  {% if error %}
+  <div class="error-box">⚠️ <b>Scan error:</b> {{ error }}</div>
+  {% endif %}
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-n" id="s-total">{{ total }}</div>
+      <div class="stat-l">Predictions Made</div>
+      {% if total_fixtures > total %}<div style="font-size:11px;color:var(--mu);margin-top:2px">of {{ total_fixtures }} fixtures</div>{% endif %}
+    </div>
+    <div class="stat"><div class="stat-n" style="color:var(--gr)" id="s-high">{{ high_conf }}</div><div class="stat-l">High Confidence</div></div>
+    <div class="stat"><div class="stat-n" style="color:var(--am)" id="s-val">{{ value_bets }}</div><div class="stat-l">Value Bets</div></div>
+    <div class="stat">
+      <div class="stat-n" style="color:var(--pu)" id="s-saved">{{ api_calls_saved }}</div>
+      <div class="stat-l">API Calls Saved</div>
+    </div>
+  </div>
+
+  <!-- Pre-filter scoreboard -->
+  {% if filter_scores %}
+  <div class="pf-panel">
+    <div class="pf-header">
+      <span class="pf-title">🔍 Pre-Filter Scoreboard — All {{ filter_scores|length }} Fixtures Ranked</span>
+      {% if api_calls_saved > 0 %}
+      <span class="pf-savings">~{{ api_calls_saved }} API calls saved</span>
+      {% endif %}
+    </div>
+
+    <div class="savings-row">
+      <span class="savings-pill sp-blue">📋 {{ filter_scores|length }} fixtures scored</span>
+      <span class="savings-pill sp-green">✓ Top {{ top_n }} selected for prediction</span>
+      {% if api_calls_saved > 0 %}
+      <span class="savings-pill sp-gray">💡 Pre-filter ON ({{ total }} of {{ total_fixtures }} enriched)</span>
+      {% endif %}
+    </div>
+
+    <table class="pf-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Match</th>
+          <th>Tournament</th>
+          <th>Score</th>
+          <th>Data</th>
+          <th>Odds</th>
+          <th>H2H</th>
+          <th>Tier</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in filter_scores %}
+        {% set idx = loop.index %}
+        {% set is_selected = not s.disqualified and idx <= top_n %}
+        <tr class="{{ 'selected' if is_selected else '' }}">
+          <td style="color:var(--mu)">{{ idx }}</td>
+          <td>
+            <span style="{% if is_selected %}color:var(--tx);font-weight:500{% else %}color:var(--mu){% endif %}">
+              {{ s.player1_name.split()[0] if s.player1_name else '?' }}
+              <span style="color:var(--mu)">vs</span>
+              {{ s.player2_name.split()[0] if s.player2_name else '?' }}
+            </span>
+          </td>
+          <td style="color:var(--mu)">{{ s.tournament[:22] if s.tournament else '—' }}</td>
+          <td>
+            {% set pct = (s.total_score) | int %}
+            <span style="font-weight:600;color:{% if pct >= 65 %}var(--gr){% elif pct >= 45 %}var(--am){% else %}var(--re){% endif %}">
+              {{ "%.1f"|format(s.total_score) }}
+            </span>
+            <div class="score-bar-wrap">
+              <div class="score-bar">
+                <div class="score-fill {% if pct >= 65 %}high{% elif pct >= 45 %}med{% else %}low{% endif %}"
+                  style="width:{{ [pct, 100]|min }}%"></div>
+              </div>
+            </div>
+          </td>
+          <td style="color:{% if s.data_confidence >= 70 %}var(--gr){% elif s.data_confidence >= 40 %}var(--am){% else %}var(--re){% endif %}">
+            {{ "%.0f"|format(s.data_confidence) }}
+          </td>
+          <td style="color:{% if s.odds_quality >= 70 %}var(--gr){% elif s.odds_quality >= 30 %}var(--am){% else %}var(--re){% endif %}">
+            {{ "%.0f"|format(s.odds_quality) }}{% if not s.has_odds %} <span style="color:var(--mu);font-size:10px">no odds</span>{% endif %}
+          </td>
+          <td style="color:{% if s.h2h_depth >= 50 %}var(--gr){% else %}var(--mu){% endif %}">
+            {{ "%.0f"|format(s.h2h_depth) }}{% if s.h2h_meetings %} <span style="font-size:10px;color:var(--mu)">({{ s.h2h_meetings }})</span>{% endif %}
+          </td>
+          <td style="color:var(--mu)">{{ "%.0f"|format(s.tier_score) }}</td>
+          <td>
+            {% if s.disqualified %}
+              <span style="color:var(--re);font-size:11px">✗ {{ s.disqualify_reason }}</span>
+            {% elif is_selected %}
+              <span style="color:var(--ac);font-size:11px;font-weight:600">★ Predicted</span>
+            {% else %}
+              <span class="pf-skip">skipped</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  <!-- Scan control bar -->
+  <div class="scan-bar">
+    <div class="scan-bar-top">
+      <div class="scan-status">
+        <div class="dot dot-{{ status }}" id="dot"></div>
+        <span id="status-text">
+          {% if status == 'scanning' %}Scanning today's matches — please wait...
+          {% elif status == 'done' %}Scan complete — {{ total }} predictions ready
+          {% elif status == 'error' %}Scan failed — see error above
+          {% else %}Ready. Click "Scan Today" to start.{% endif %}
+        </span>
+      </div>
+      <div style="display:flex;gap:8px;flex-shrink:0">
+        <button class="btn btn-primary" id="scan-btn" onclick="startScan()"
+          {% if status == 'scanning' %}disabled{% endif %}>
+          🔄 Scan Today
+        </button>
+        <button class="btn btn-green" onclick="sendToTelegram()" {% if not tg_configured %}disabled{% endif %}>
+          📲 Send to Telegram
+        </button>
+      </div>
+    </div>
+    <div class="log-box" id="log-box"></div>
+  </div>
+
+  <!-- Filters -->
+  <div class="filters">
+    <button class="filter-btn active" onclick="filterCards('all', this)">All</button>
+    <button class="filter-btn" onclick="filterCards('High', this)">🟢 High Confidence</button>
+    <button class="filter-btn" onclick="filterCards('Medium', this)">🟡 Medium</button>
+    <button class="filter-btn" onclick="filterCards('value', this)">✅ Value Bets</button>
+    {% for tour in tours %}
+    <button class="filter-btn" onclick="filterCards('{{ tour.upper() }}', this)">{{ tour.upper() }}</button>
+    {% endfor %}
+  </div>
+
+  <!-- Cards -->
+  <div class="grid" id="grid">
+    {% if predictions %}
+      {% for p in predictions | sort(attribute='confidence_score', reverse=True) %}
+      <div class="card"
+        data-conf="{{ p.confidence_label }}"
+        data-tour="{{ p.tour }}"
+        data-value="{{ 'value' if p.is_value_bet else '' }}">
+
+        <div class="card-tour">{{ p.tour }}</div>
+        <div class="card-tournament">{{ p.tournament }}</div>
+        <div class="card-match">
+          {{ p.player1_name }}<span class="vs">vs</span>{{ p.player2_name }}
+        </div>
+        <div class="card-meta">
+          <span class="badge b-{{ p.confidence_label.lower() }}">{{ p.confidence_label }}</span>
+          <span class="badge b-{{ p.surface }}">{{ p.surface.title() }}</span>
+          <span class="badge" style="background:var(--s2);color:var(--mu)">{{ p.round }}</span>
+          {% if p.is_value_bet %}<span class="badge b-value">Value ✓</span>{% endif %}
+        </div>
+
+        <div class="pick">🏆 {{ p.recommended_pick }}</div>
+        <div class="prob-bar"><div class="prob-fill" style="width:{{ p.player1_probability }}%"></div></div>
+        <div class="prob-labels">
+          <span>{{ p.player1_name.split()[0] }} {{ p.player1_probability }}%</span>
+          <span>{{ p.player2_probability }}% {{ p.player2_name.split()[0] }}</span>
+        </div>
+
+        <div class="details">
+          <div>
+            <div class="det-row"><span>Win prob</span><span>{{ p.win_probability }}%</span></div>
+            <div class="det-row"><span>Confidence</span><span>{{ p.confidence_score }}/100</span></div>
+            <div class="det-row"><span>Sets</span><span>{{ p.predicted_sets }}</span></div>
+          </div>
+          <div>
+            {% if p.is_value_bet %}
+            <div class="det-row"><span>Edge</span><span class="value-green">+{{ p.value_edge }}%</span></div>
+            <div class="det-row"><span>Kelly</span><span class="value-green">{{ p.kelly_stake_pct }}%</span></div>
+            {% else %}
+            <div class="det-row"><span>Value bet</span><span style="color:var(--mu)">—</span></div>
+            {% endif %}
+            {% if p.player1_odds %}
+            <div class="det-row">
+              <span>Odds</span>
+              <span class="value-am">
+                {{ p.player1_name.split()[0] }} {{ p.player1_odds }} /
+                {{ p.player2_name.split()[0] }} {{ p.player2_odds }}
+              </span>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="factors">
+          <div class="factors-title">Key factors</div>
+          {% for f in p.key_factors[:3] %}
+          <div class="factor">{{ f }}</div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    {% elif status == 'idle' %}
+      <div class="state-box" style="grid-column:1/-1">
+        <div class="state-icon">🎾</div>
+        <div class="state-title">No predictions yet</div>
+        <div class="state-sub">Click "Scan Today" to fetch all today's matches and run predictions</div>
+      </div>
+    {% elif status == 'scanning' %}
+      <div class="state-box" style="grid-column:1/-1">
+        <div class="state-icon">⏳</div>
+        <div class="state-title">Scanning matches...</div>
+        <div class="state-sub">Fetching player data and running predictions. This takes 1–3 minutes.</div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+const evtSource = new EventSource('/api/stream');
+const logBox = document.getElementById('log-box');
+const dot = document.getElementById('dot');
+const statusText = document.getElementById('status-text');
+const scanBtn = document.getElementById('scan-btn');
+
+evtSource.onmessage = function(e) {
+  const data = JSON.parse(e.data);
+  if(data.type === 'log'){
+    logBox.style.display = 'block';
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.textContent = data.line;
+    logBox.appendChild(line);
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  if(data.type === 'status' && data.status === 'scanning'){
+    dot.className = 'dot dot-scanning';
+    statusText.textContent = 'Scanning today\'s matches — please wait...';
+    scanBtn.disabled = true;
+  }
+  if(data.type === 'done'){
+    dot.className = 'dot dot-done';
+    statusText.textContent = `Scan complete — ${data.count} predictions ready`;
+    scanBtn.disabled = false;
+    setTimeout(() => location.reload(), 1200);
+  }
+  if(data.type === 'error'){
+    dot.className = 'dot dot-error';
+    statusText.textContent = 'Scan failed: ' + data.message;
+    scanBtn.disabled = false;
+  }
+};
+
+async function startScan(){
+  const r = await fetch('/api/scan', {method:'POST'});
+  const d = await r.json();
+  if(!d.ok){ alert(d.message); return; }
+  dot.className = 'dot dot-scanning';
+  statusText.textContent = 'Starting scan...';
+  scanBtn.disabled = true;
+  logBox.style.display = 'block';
+  logBox.innerHTML = '';
+}
+
+async function sendToTelegram(){
+  const r = await fetch('/api/telegram/send', {method:'POST'});
+  const d = await r.json();
+  alert(d.ok ? '✓ ' + d.message : '✗ ' + d.message);
+}
+
+function filterCards(type, btn){
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('.card').forEach(card => {
+    if(type === 'all') { card.style.display = ''; return; }
+    if(type === 'value') { card.style.display = card.dataset.value ? '' : 'none'; return; }
+    if(type === 'High' || type === 'Medium' || type === 'Low'){
+      card.style.display = card.dataset.conf === type ? '' : 'none'; return;
+    }
+    card.style.display = card.dataset.tour === type ? '' : 'none';
+  });
+}
+</script>
+</body>
+</html>
